@@ -2,6 +2,7 @@ FROM php:7.4-apache-bullseye
 
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public \
     APP_PORT=18080 \
+    APACHE_BIND=127.0.0.1 \
     COMPOSER_ALLOW_SUPERUSER=1
 
 RUN sed -i \

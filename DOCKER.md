@@ -1,6 +1,6 @@
 # Docker 部署说明
 
-本文档说明如何使用项目提供的 Docker 镜像在 Linux VPS 上部署 V 免签。当前镜像使用 Apache 提供 PHP 应用，数据库使用宿主机 MySQL，外部请求建议通过 Nginx 转发。
+本文档说明如何使用项目提供的 Docker 镜像在 Linux VPS 上部署 V 免签。应用和 MySQL 可以通过 Docker Compose 一起启动，数据库数据会保存在 Docker 命名卷中；也可以继续使用宿主机 MySQL。外部请求建议通过 Nginx 转发。
 
 ## 1. 构建和获取镜像
 
@@ -34,9 +34,52 @@ echo "$GHCR_TOKEN" | docker login ghcr.io -u GITHUB_USERNAME --password-stdin
 docker build -t vmqphp:local .
 ```
 
-## 2. 准备 MySQL
+## 2. 使用 Docker Compose 启动应用和 MySQL（推荐）
 
-数据库不包含在应用镜像中。首次部署前，在宿主机 MySQL 中创建数据库和独立用户，不要使用 `root` 连接应用：
+Compose 会启动两个服务：应用服务 `app` 和 MySQL 8.0 服务 `db`。`vmq.sql` 会在数据库第一次创建数据目录时自动导入，数据库数据保存在 `vmq_mysql_data` 命名卷中。数据库服务没有发布到宿主机端口，只允许应用容器访问。
+
+在项目根目录复制 `.env.example` 为 `.env`（该文件已被 Git 忽略），然后填写数据库密码：
+
+```bash
+cp .env.example .env
+```
+
+```dotenv
+DB_PASSWORD=请替换为应用数据库密码
+MYSQL_ROOT_PASSWORD=请替换为数据库 root 密码
+```
+
+启动应用和数据库：
+
+```bash
+docker compose up -d --build
+```
+
+查看服务状态和应用健康检查：
+
+```bash
+docker compose ps
+docker compose logs --tail 100 app
+curl http://127.0.0.1:18080/think
+```
+
+应用默认通过宿主机 `18080` 端口访问；可在 `.env` 中设置 `APP_PORT` 修改映射端口。升级应用时重新构建并启动：
+
+```bash
+docker compose up -d --build
+```
+
+停止服务但保留数据库数据：
+
+```bash
+docker compose down
+```
+
+只有确认要删除数据库时才执行 `docker compose down -v`，因为这会删除 `vmq_mysql_data` 命名卷。首次导入完成后，后续启动不会重复执行 `vmq.sql`；已有数据库需要升级时，请单独执行对应的迁移 SQL。
+
+## 3. 使用宿主机 MySQL（可选）
+
+如果不使用 Compose 中的 `db` 服务，也可以在宿主机 MySQL 中创建数据库和独立用户，不要使用 `root` 连接应用：
 
 ```bash
 mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS vmq CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
@@ -46,7 +89,7 @@ mysql -u vmq -p vmq < vmq.sql
 
 确认 MySQL 在 `127.0.0.1:3306` 监听。使用本文档中的 `--network host` 时，容器可以通过这个地址访问宿主机 MySQL；不要为了应用连接而将 `3306` 暴露到公网。
 
-## 3. 启动应用
+## 4. 使用 docker run 启动应用（宿主机 MySQL）
 
 当前镜像内的 Apache 监听 `127.0.0.1:${APP_PORT}`，默认端口为 `18080`。Linux VPS 使用 host 网络时，容器与宿主机共享网络命名空间，因此不需要使用 `-p` 映射端口。
 
@@ -93,7 +136,7 @@ docker run -d \
 
 `--network host` 仅适用于 Linux。Docker Desktop 的 host 网络行为不同，不能直接套用上面的启动命令；如需在本地开发，建议使用 PHP 内置服务器或自行调整 Apache 监听地址和端口映射。
 
-## 4. 检查运行状态
+## 5. 检查运行状态
 
 镜像已配置 Docker 健康检查，请执行：
 
@@ -112,7 +155,7 @@ hello,ThinkPHP5!
 
 如果修改了 `APP_PORT`，上述 `curl` 地址以及 Nginx 的 `proxy_pass` 端口也必须同步修改。
 
-## 5. 配置 Nginx 反向代理
+## 6. 配置 Nginx 反向代理
 
 应用端口只监听宿主机回环地址，公网请求应通过 Nginx 接收。将域名解析到 VPS 后，添加类似配置：
 
@@ -144,7 +187,7 @@ sudo systemctl reload nginx
 
 生产环境应继续配置 HTTPS，并仅在防火墙开放 `80` 和 `443`。不要直接开放应用端口或 MySQL 的 `3306` 端口。
 
-## 6. 升级和回滚
+## 7. 升级和回滚
 
 升级到最新镜像：
 
@@ -177,7 +220,7 @@ docker inspect --format '{{.Config.Image}}' vmqphp
 
 回滚时将启动命令中的镜像替换为之前使用的版本标签或 SHA 标签。数据库迁移不会由容器自动执行，升级前请确认代码与 `vmq.sql` 的兼容性并自行备份数据库。
 
-## 7. 常见问题
+## 8. 常见问题
 
 ### 容器不断重启
 
@@ -192,7 +235,7 @@ docker inspect --format '{{json .State.Health}}' vmqphp
 
 ### 数据库连接失败
 
-确认容器使用了 `--network host`，并检查 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME` 和 `DB_PASSWORD`。如果 MySQL 用户限制为 `localhost`，请为 `127.0.0.1` 创建对应授权，或按实际连接地址调整用户授权。
+使用 Compose 时先确认 `docker compose ps` 中 `db` 已显示为 healthy，并检查应用使用 `DB_HOST=db`、`DB_PORT=3306`。使用宿主机 MySQL 时确认容器使用了 `--network host`，并检查 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME` 和 `DB_PASSWORD`。如果 MySQL 用户限制为 `localhost`，请为 `127.0.0.1` 创建对应授权，或按实际连接地址调整用户授权。
 
 ### Nginx 返回 502
 

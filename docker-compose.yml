@@ -1,0 +1,51 @@
+services:
+  app:
+    build:
+      context: .
+    image: vmqphp:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${APP_PORT:-18080}:18080"
+    environment:
+      APP_PORT: 18080
+      APACHE_BIND: 0.0.0.0
+      APP_DEBUG: "${APP_DEBUG:-false}"
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: ${MYSQL_DATABASE:-vmq}
+      DB_USERNAME: ${MYSQL_USER:-vmq}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env or the shell environment}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-pay-support@example.com}
+    volumes:
+      - vmq_runtime:/var/www/html/runtime
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:18080/think"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-vmq}
+      MYSQL_USER: ${MYSQL_USER:-vmq}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env or the shell environment}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env or the shell environment}
+    volumes:
+      - vmq_mysql_data:/var/lib/mysql
+      - ./vmq.sql:/docker-entrypoint-initdb.d/01-vmq.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
+
+volumes:
+  vmq_mysql_data:
+  vmq_runtime:
