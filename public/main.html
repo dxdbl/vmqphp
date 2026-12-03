@@ -1,4 +1,15 @@
 <div class="layui-row layui-col-space10 panel_box">
+    <div class="panel panel-wide-content layui-col-xs12 layui-col-sm6 layui-col-md4 layui-col-lg2">
+        <a href="javascript:;">
+            <div class="panel_icon layui-bg-blue">
+                <i class="layui-icon layui-icon-rmb"></i>
+            </div>
+            <div class="panel_word">
+                <span id="todayTransferAmount">—</span>
+                <cite>今日无订单总金额</cite>
+            </div>
+        </a>
+    </div>
     <div class="panel layui-col-xs12 layui-col-sm6 layui-col-md4 layui-col-lg2">
         <a href="javascript:;">
             <div class="panel_icon layui-bg-green">
@@ -10,25 +21,20 @@
             </div>
         </a>
     </div>
-    <div class="panel layui-col-xs12 layui-col-sm6 layui-col-md4 layui-col-lg2">
+    <div class="panel panel-wide-content layui-col-xs12 layui-col-sm6 layui-col-md4 layui-col-lg2">
         <a href="javascript:;">
             <div class="panel_icon layui-bg-black">
                 <i class="layui-icon layui-icon-ok"></i>
             </div>
-            <div class="panel_word">
-                <span id="todaySuccessOrder">0</span>
-                <cite>今日成功订单</cite>
-            </div>
-        </a>
-    </div>
-    <div class="panel layui-col-xs12 layui-col-sm6 layui-col-md4 layui-col-lg2">
-        <a href="javascript:;">
-            <div class="panel_icon layui-bg-red">
-                <i class="layui-icon layui-icon-close"></i>
-            </div>
-            <div class="panel_word">
-                <span id="todayCloseOrder">0</span>
-                <cite>今日失败订单</cite>
+            <div class="panel_word panel-order-counts">
+                <div>
+                    <span id="todaySuccessOrder">0</span>
+                    <cite>今日成功</cite>
+                </div>
+                <div>
+                    <span id="todayCloseOrder">0</span>
+                    <cite>今日失败</cite>
+                </div>
             </div>
         </a>
     </div>
@@ -139,6 +145,13 @@
     .panel_icon i{ font-size:40px !important; color:#fff; display: inline-block;}
     .panel_word{ width:60%; display: inline-block; float:right; margin:13px 0 14px; }
     .panel_word span{ font-size:25px; display:block; height:34px; }
+    .panel-wide-content .panel_icon{ width:24%; }
+    .panel-wide-content .panel_icon i{ font-size:26px !important; }
+    .panel-wide-content .panel_word{ width:76%; }
+    .panel-order-counts{ display:flex; justify-content:space-evenly; }
+    .panel-order-counts cite{ white-space:nowrap; }
+    #todaySuccessOrder{ color:#00806a; }
+    #todayCloseOrder{ color:#b72e22; }
     .panel em{ font-style:normal;}
     .daily-receipts{ margin:12px 0 20px; }
     .daily-receipts h2{ font-size:18px; font-weight:600; }
@@ -170,7 +183,9 @@
         $("#countMoney").html(data.data.countMoney);
 
         var dailyReceipts = data.data.dailyReceipts;
-        $("#todayMoney").text("¥" + dailyReceipts[0].total);
+        var todayReceipts = dailyReceipts[0];
+        $("#todayTransferAmount").text("¥" + todayReceipts.transferAmount);
+        $("#todayMoney").text("¥" + todayReceipts.total);
         var rows = dailyReceipts.map(function (receipt) {
             return $("<tr>").append(
                 $("<td>").text(receipt.date),
