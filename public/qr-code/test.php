@@ -6,7 +6,8 @@ header("Content-type:text/html;charset=utf-8");
 
 session_start();
 
-if(!isset($_SESSION['think'])){
+if (empty($_SESSION['think']['admin'])) {
+    http_response_code(403);
     echo "error";
     exit();
 }
@@ -17,7 +18,8 @@ function getCurl($url, $post = 0, $cookie = 0, $header = 0, $nobaody = 0)
     $ch = curl_init();
     curl_setopt($ch, CURLOPT_URL, $url);
     curl_setopt($ch, CURLOPT_TIMEOUT, 15);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
     $klsf[] = 'Accept:*/*';
     $klsf[] = 'Accept-Language:zh-cn';
     //$klsf[] = 'Content-Type:application/json';

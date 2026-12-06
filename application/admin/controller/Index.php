@@ -6,6 +6,8 @@ use think\App;
 use think\Db;
 use think\facade\Session;
 use app\service\DailyReceipts;
+use app\service\OrderNotification;
+use app\service\PublicHttp;
 use app\service\QrcodeServer;
 use Zxing\QrReader;
 
@@ -111,6 +113,9 @@ class Index
             return json($this->getReturn(-1,"没有登录"));
         }
         $ver = $this->getCurl("https://raw.githubusercontent.com/szvone/vmqphp/master/ver");
+        if ($ver === false) {
+            return json($this->getReturn(-1, "更新检查失败"));
+        }
         $ver = explode("|",$ver);
 
         if (sizeof($ver)==2 && $ver[0]!=config("ver")){
@@ -277,25 +282,9 @@ class Index
         $res = Db::name("pay_order")->where("id",input("id"))->find();
 
         if ($res){
-
-            $url = $res['notify_url'];
-
             $res2 = Db::name("setting")->where("vkey","key")->find();
-            $key = $res2['vvalue'];
-
-            $p = "payId=".$res['pay_id']."&param=".$res['param']."&type=".$res['type']."&price=".$res['price']."&reallyPrice=".$res['really_price'];
-
-            $sign = $res['pay_id'].$res['param'].$res['type'].$res['price'].$res['really_price'].$key;
-            $p = $p . "&sign=".md5($sign);
-            if (strpos($url,"?")===false){
-                $url = $url."?".$p;
-            }else{
-                $url = $url."&".$p;
-            }
-
-            $re = $this->getCurl($url);
-
-            if ($re=="success"){
+            $re = OrderNotification::send($res, $res2['vvalue']);
+            if ($re === 'success') {
                 if ($res['state']==0){
                     Db::name("tmp_price")
                         ->where("oid",$res['order_id'])
@@ -375,36 +364,8 @@ class Index
         return $_SERVER['REMOTE_ADDR'];
     }
     //发送Http请求
-    function getCurl($url, $post = 0, $cookie = 0, $header = 0, $nobaody = 0)
+    private function getCurl($url)
     {
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 15);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        $klsf[] = 'Accept:*/*';
-        $klsf[] = 'Accept-Language:zh-cn';
-        //$klsf[] = 'Content-Type:application/json';
-        $klsf[] = 'User-Agent:Mozilla/5.0 (iPhone; CPU iPhone OS 11_2_1 like Mac OS X) AppleWebKit/604.4.7 (KHTML, like Gecko) Mobile/15C153 MicroMessenger/6.6.1 NetType/WIFI Language/zh_CN';
-        $klsf[] = 'Referer:'.$url;
-        curl_setopt($ch, CURLOPT_HTTPHEADER, $klsf);
-        if ($post) {
-            curl_setopt($ch, CURLOPT_POST, 1);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $post);
-        }
-        if ($header) {
-            curl_setopt($ch, CURLOPT_HEADER, true);
-        }
-        if ($cookie) {
-            curl_setopt($ch, CURLOPT_COOKIE, $cookie);
-        }
-        if ($nobaody) {
-            curl_setopt($ch, CURLOPT_NOBODY, 1);
-        }
-        curl_setopt($ch, CURLOPT_TIMEOUT,60);
-        curl_setopt($ch, CURLOPT_ENCODING, 'gzip');
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
-        $ret = curl_exec($ch);
-        curl_close($ch);
-        return $ret;
+        return PublicHttp::get($url);
     }
 }

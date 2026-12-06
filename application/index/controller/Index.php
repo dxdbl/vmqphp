@@ -1,6 +1,8 @@
 <?php
 namespace app\index\controller;
 
+use app\service\LoginProtection;
+use app\service\OrderNotification;
 use think\Db;
 use think\facade\Session;
 
@@ -40,24 +42,71 @@ class Index
     //后台用户登录
     public function login()
     {
-        $user = input("user");
-        $pass = input("pass");
+        $request = request();
+        if ($request->method(true) !== 'POST') {
+            return json($this->getReturn(-1, "请使用 POST 登录"), 405, array('Allow' => 'POST'));
+        }
 
-        $_user = Db::name("setting")->where("vkey", "user")->find();
-        if ($user != $_user["vvalue"]) {
+        $error = $this->checkLoginRate();
+        if ($error !== null) {
+            return $error;
+        }
+
+        if (!LoginProtection::consumeCaptcha($request->post('captcha'))) {
+            return json($this->getReturn(-1, "验证码错误或已过期"), 400);
+        }
+
+        $user = $request->post('user');
+        $pass = $request->post('pass');
+        $storedUser = Db::name("setting")->where("vkey", "user")->value("vvalue");
+        $storedPass = Db::name("setting")->where("vkey", "pass")->value("vvalue");
+        $validUser = is_string($user) && $user !== '' && $user === $storedUser;
+        $validPass = is_string($pass) && $pass !== '' && is_string($storedPass) && hash_equals($storedPass, $pass);
+        if (!$validUser || !$validPass) {
             return json($this->getReturn(-1, "账号或密码错误"));
         }
 
-        $_pass = Db::name("setting")->where("vkey", "pass")->find();
-        if ($pass != $_pass["vvalue"]) {
-            return json($this->getReturn(-1, "账号或密码错误"));
+        if (!session_regenerate_id(true)) {
+            return json($this->getReturn(-1, "登录服务暂时不可用"), 503);
         }
-
         Session::set("admin", 1);
 
         return json($this->getReturn());
     }
 
+    public function loginCaptcha()
+    {
+        if (request()->method(true) !== 'GET') {
+            return json($this->getReturn(-1, "请使用 GET 获取验证码"), 405, array('Allow' => 'GET'));
+        }
+
+        $error = $this->checkLoginRate(true);
+        if ($error !== null) {
+            return $error;
+        }
+
+        $png = LoginProtection::captchaImage();
+        if ($png === false) {
+            return json($this->getReturn(-1, "验证码暂时不可用"), 503);
+        }
+
+        return response($png, 200, array('Cache-Control' => 'no-store'))->contentType('image/png');
+    }
+
+    private function checkLoginRate($captcha = false)
+    {
+        $retryAfter = LoginProtection::throttle(request()->server('REMOTE_ADDR', ''), $captcha);
+        if ($retryAfter === null) {
+            return json($this->getReturn(-1, "登录服务暂时不可用"), 503);
+        }
+        if ($retryAfter > 0) {
+            return json($this->getReturn(-1, "操作过于频繁，请稍后重试"), 429, array(
+                'Retry-After' => (string) $retryAfter,
+                'Cache-Control' => 'no-store',
+            ));
+        }
+        return null;
+    }
 
     //后台菜单
     public function getMenu()
@@ -126,8 +175,6 @@ class Index
     //创建订单
     public function createOrder()
     {
-        $this->closeEndOrder();
-
         $payId = input("payId");
         if (!$payId || $payId == "") {
             return json($this->getReturn(-1, "请传入商户订单号"));
@@ -136,7 +183,7 @@ class Index
         if (!$type || $type == "") {
             return json($this->getReturn(-1, "请传入支付方式=>1|微信 2|支付宝"));
         }
-        if ($type != 1 && $type != 2) {
+        if (!in_array($type, array('1', '2', 1, 2), true)) {
             return json($this->getReturn(-1, "支付方式错误=>1|微信 2|支付宝"));
         }
 
@@ -180,10 +227,11 @@ class Index
         }
 
 
-        $_sign = md5($payId . $param . $type . $price . $key);
-        if ($sign != $_sign) {
+        if (!$this->hasValidSignature($payId . $param . $type . $price, $key)) {
             return json($this->getReturn(-1, "签名错误"));
         }
+
+        $this->closeEndOrder();
 
         $jkstate = Db::name("setting")->where("vkey", "jkstate")->find();
         $jkstate = $jkstate['vvalue'];
@@ -211,7 +259,7 @@ class Index
         for ($i = 0; $i < 10; $i++) {
             $tmpPrice = $reallyPrice . "-" . $type;
 
-            $row = Db::execute("INSERT IGNORE INTO tmp_price (price,oid) VALUES ('" . $tmpPrice . "','".$orderId."')");
+            $row = Db::execute("INSERT IGNORE INTO tmp_price (price, oid) VALUES (?, ?)", array($tmpPrice, $orderId));
             if ($row) {
                 $ok = true;
                 break;
@@ -383,9 +431,7 @@ class Index
         $key = $res2['vvalue'];
         $orderId = input("orderId");
 
-        $_sign = $orderId.$key;
-
-        if (md5($_sign)!=input("sign")){
+        if (!$this->hasValidSignature($orderId, $key)) {
             return json($this->getReturn(-1, "签名校验不通过"));
         }
 
@@ -412,9 +458,7 @@ class Index
         $key = $res2['vvalue'];
         $t = input("t");
 
-        $_sign = $t.$key;
-
-        if (md5($_sign)!=input("sign")){
+        if (!$this->hasValidSignature($t, $key)) {
             return json($this->getReturn(-1, "签名校验不通过"));
         }
 
@@ -431,17 +475,15 @@ class Index
 
     //App心跳接口
     public function appHeart(){
-        $this->closeEndOrder();
-
         $res2 = Db::name("setting")->where("vkey","key")->find();
         $key = $res2['vvalue'];
         $t = input("t");
 
-        $_sign = $t.$key;
-
-        if (md5($_sign)!=input("sign")){
+        if (!$this->hasValidSignature($t, $key)) {
             return json($this->getReturn(-1, "签名校验不通过"));
         }
+
+        $this->closeEndOrder();
 
 //        $jg = time()*1000 - $t;
 //        if ($jg>50000 || $jg<-50000){
@@ -454,19 +496,17 @@ class Index
     }
     //App推送付款数据接口
     public function appPush(){
-        $this->closeEndOrder();
-
         $res2 = Db::name("setting")->where("vkey","key")->find();
         $key = $res2['vvalue'];
         $t = input("t");
         $type = input("type");
         $price = input("price");
 
-        $_sign = $type.$price.$t.$key;
-
-        if (md5($_sign)!=input("sign")){
+        if (!$this->hasValidSignature($type . $price . $t, $key)) {
             return json($this->getReturn(-1, "签名校验不通过"));
         }
+
+        $this->closeEndOrder();
 
 //        $jg = time()*1000 - $t;
 //        if ($jg>50000 || $jg<-50000){
@@ -497,25 +537,7 @@ class Index
 
             Db::name("pay_order")->where("id",$res['id'])->update(array("state"=>1,"pay_date"=>time(),"close_date"=>time()));
 
-            $url = $res['notify_url'];
-
-            $res2 = Db::name("setting")->where("vkey","key")->find();
-            $key = $res2['vvalue'];
-
-            $p = "payId=".$res['pay_id']."&param=".$res['param']."&type=".$res['type']."&price=".$res['price']."&reallyPrice=".$res['really_price'];
-
-            $sign = $res['pay_id'].$res['param'].$res['type'].$res['price'].$res['really_price'].$key;
-            $p = $p . "&sign=".md5($sign);
-
-            if (strpos($url,"?")===false){
-                $url = $url."?".$p;
-            }else{
-                $url = $url."&".$p;
-            }
-
-
-            $re = $this->getCurl($url);
-            if ($re=="success"){
+            if (OrderNotification::send($res, $key) === 'success') {
                 return json($this->getReturn());
             }else{
                 Db::name("pay_order")->where("id",$res['id'])->update(array("state"=>2));
@@ -552,6 +574,13 @@ class Index
 
     }
 
+
+    private function hasValidSignature($payload, $key)
+    {
+        $sign = input('sign');
+        return is_scalar($payload) && is_string($key) && $key !== '' && is_string($sign)
+            && hash_equals(md5($payload . $key), $sign);
+    }
 
     //关闭过期订单接口(请用定时器至少1分钟调用一次)
     public function closeEndOrder(){
@@ -603,39 +632,5 @@ class Index
 
     }
 
-
-    //发送Http请求
-    private function getCurl($url, $post = 0, $cookie = 0, $header = 0, $nobaody = 0)
-    {
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 15);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        $klsf[] = 'Accept:*/*';
-        $klsf[] = 'Accept-Language:zh-cn';
-        //$klsf[] = 'Content-Type:application/json';
-        $klsf[] = 'User-Agent:Mozilla/5.0 (iPhone; CPU iPhone OS 11_2_1 like Mac OS X) AppleWebKit/604.4.7 (KHTML, like Gecko) Mobile/15C153 MicroMessenger/6.6.1 NetType/WIFI Language/zh_CN';
-        $klsf[] = 'Referer:'.$url;
-        curl_setopt($ch, CURLOPT_HTTPHEADER, $klsf);
-        if ($post) {
-            curl_setopt($ch, CURLOPT_POST, 1);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $post);
-        }
-        if ($header) {
-            curl_setopt($ch, CURLOPT_HEADER, true);
-        }
-        if ($cookie) {
-            curl_setopt($ch, CURLOPT_COOKIE, $cookie);
-        }
-        if ($nobaody) {
-            curl_setopt($ch, CURLOPT_NOBODY, 1);
-        }
-        curl_setopt($ch, CURLOPT_TIMEOUT,60);
-        curl_setopt($ch, CURLOPT_ENCODING, 'gzip');
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
-        $ret = curl_exec($ch);
-        curl_close($ch);
-        return $ret;
-    }
 
 }

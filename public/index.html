@@ -54,7 +54,38 @@
             color: rgba(255, 255, 255, .65);
         }
 
-        .login-form button {
+        .captcha-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .captcha-row input {
+            min-width: 0;
+        }
+
+        .captcha-refresh {
+            flex: 0 0 144px;
+            height: 44px;
+            padding: 0;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, .7);
+            border-radius: 4px;
+            background: #f1f5f9;
+            color: #1b1f22;
+            cursor: pointer;
+        }
+
+        .captcha-refresh img {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .captcha-refresh img[hidden], .captcha-refresh span[hidden] {
+            display: none;
+        }
+
+        .login-form button[type="submit"] {
             display: block;
             width: 100%;
             height: 44px;
@@ -67,53 +98,112 @@
             font-weight: 600;
         }
 
-        .login-form button:active {
+        .login-form button[type="submit"]:active {
             background: #dddddd;
+        }
+
+        .login-form button:disabled {
+            opacity: .65;
+            cursor: default;
+        }
+
+        #loginStatus:not(:empty) {
+            margin: 12px 0 0;
+            color: #fbc4b9;
+            font-size: 14px;
         }
     </style>
 </head>
 <body>
-<form class="login-form" onsubmit="return login(event);">
+<form class="login-form" id="loginForm">
     <input type="text" name="user" id="user" placeholder="账号" aria-label="账号" autocomplete="username" required>
     <input type="password" name="pass" id="pass" placeholder="密码" aria-label="密码" autocomplete="current-password" required>
-    <button type="submit">登录</button>
+    <div class="captcha-row">
+        <input type="text" name="captcha" id="captcha" placeholder="验证码" aria-label="验证码"
+               autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" required>
+        <button type="button" class="captcha-refresh" id="captchaRefresh" aria-label="刷新验证码" title="点击刷新验证码">
+            <img id="captchaImage" alt="登录验证码" hidden>
+            <span id="captchaRefreshLabel">加载验证码</span>
+        </button>
+    </div>
+    <button type="submit" id="loginSubmit" disabled>登录</button>
+    <p id="loginStatus" role="status"></p>
 </form>
 
 <script>
-    function login(event) {
-        event.preventDefault();
+    var form = document.getElementById('loginForm');
+    var captcha = document.getElementById('captcha');
+    var image = document.getElementById('captchaImage');
+    var refresh = document.getElementById('captchaRefresh');
+    var refreshLabel = document.getElementById('captchaRefreshLabel');
+    var submit = document.getElementById('loginSubmit');
+    var statusMessage = document.getElementById('loginStatus');
+    var imageUrl;
 
-        var request = new XMLHttpRequest();
-        var user = document.getElementById('user').value;
-        var pass = document.getElementById('pass').value;
+    function refreshCaptcha() {
+        captcha.value = '';
+        submit.disabled = true;
+        refresh.disabled = true;
+        image.hidden = true;
+        refreshLabel.hidden = false;
+        if (imageUrl) {
+            URL.revokeObjectURL(imageUrl);
+            imageUrl = null;
+        }
 
-        request.open('POST', 'login', true);
-        request.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded; charset=UTF-8');
-        request.onreadystatechange = function () {
-            if (request.readyState !== 4) {
-                return;
+        return fetch('loginCaptcha', {cache: 'no-store'}).then(function (response) {
+            if (!response.ok) {
+                throw new Error(response.status === 429 ? '验证码请求过于频繁，请稍后重试' : '验证码暂时无法加载，请点击重试');
             }
-
-            if (request.status < 200 || request.status >= 300) {
-                alert('登录请求失败，请稍后重试');
-                return;
-            }
-
-            try {
-                var data = JSON.parse(request.responseText);
-                if (data.code == 1) {
-                    window.location.href = 'aaa.html';
-                } else {
-                    alert(data.msg);
-                }
-            } catch (error) {
-                alert('登录响应异常，请稍后重试');
-            }
-        };
-        request.send('user=' + encodeURIComponent(user) + '&pass=' + encodeURIComponent(pass));
-
-        return false;
+            return response.blob();
+        }).then(function (blob) {
+            imageUrl = URL.createObjectURL(blob);
+            image.src = imageUrl;
+            image.hidden = false;
+            refreshLabel.hidden = true;
+            submit.disabled = false;
+        }).catch(function (error) {
+            statusMessage.textContent = error.message || '验证码暂时无法加载，请点击重试';
+        }).then(function () {
+            refresh.disabled = false;
+        });
     }
+
+    refresh.addEventListener('click', function () {
+        statusMessage.textContent = '';
+        refreshCaptcha();
+    });
+    form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        if (submit.disabled) {
+            return;
+        }
+        submit.disabled = true;
+        refresh.disabled = true;
+        statusMessage.textContent = '';
+        var body = 'user=' + encodeURIComponent(document.getElementById('user').value)
+            + '&pass=' + encodeURIComponent(document.getElementById('pass').value)
+            + '&captcha=' + encodeURIComponent(captcha.value);
+
+        fetch('login', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'},
+            body: body
+        }).then(function (response) {
+            return response.json().then(function (data) {
+                if (response.ok && data.code === 1) {
+                    window.location.href = 'aaa.html';
+                    return;
+                }
+                statusMessage.textContent = data.msg || '登录请求失败，请稍后重试';
+                return refreshCaptcha();
+            });
+        }).catch(function () {
+            statusMessage.textContent = '登录请求失败，请稍后重试';
+            return refreshCaptcha();
+        });
+    });
+    refreshCaptcha();
 </script>
 </body>
 </html>

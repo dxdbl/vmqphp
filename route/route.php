@@ -13,7 +13,8 @@ Route::get('think', function () {
     return 'hello,ThinkPHP5!';
 });
 
-Route::any('login','index/index/login');
+Route::post('login','index/index/login');
+Route::get('loginCaptcha','index/index/loginCaptcha');
 Route::any('getMenu','index/index/getMenu');
 Route::any('enQrcode','admin/index/enQrcode');
 Route::any('createOrder','index/index/createOrder');
