@@ -80,19 +80,23 @@ class LoginProtection
             return false;
         }
 
-        if (function_exists('random_bytes')) {
-            $bytes = random_bytes(6);
+        if (function_exists('random_int')) {
+            $number = random_int(0, 9999);
         } elseif (function_exists('openssl_random_pseudo_bytes')) {
-            $bytes = openssl_random_pseudo_bytes(6, $strong);
-            if ($bytes === false || !$strong) {
-                return false;
-            }
+            // Use a multiple of 10,000 to keep all four-digit codes equally likely.
+            do {
+                $bytes = openssl_random_pseudo_bytes(2, $strong);
+                if ($bytes === false || !$strong) {
+                    return false;
+                }
+                $number = unpack('nnumber', $bytes)['number'];
+            } while ($number >= 60000);
+            $number %= 10000;
         } else {
             return false;
         }
 
-        $alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-        $code = '';
+        $code = sprintf('%04d', $number);
         $image = imagecreatetruecolor(144, 46);
         if ($image === false) {
             return false;
@@ -102,10 +106,10 @@ class LoginProtection
         $ink = imagecolorallocate($image, 24, 41, 61);
         $noise = imagecolorallocate($image, 139, 159, 177);
         imagefill($image, 0, 0, $background);
+        for ($i = 0; $i < strlen($code); ++$i) {
+            imagestring($image, 5, 22 + $i * 30 + mt_rand(-2, 2), mt_rand(10, 20), $code[$i], $ink);
+        }
         for ($i = 0; $i < 6; ++$i) {
-            $character = $alphabet[ord($bytes[$i]) & 31];
-            $code .= $character;
-            imagestring($image, 5, 13 + $i * 21 + mt_rand(-2, 2), mt_rand(10, 20), $character, $ink);
             imageline($image, mt_rand(0, 143), mt_rand(0, 45), mt_rand(0, 143), mt_rand(0, 45), $noise);
         }
 
@@ -126,7 +130,8 @@ class LoginProtection
         $captcha = Session::get(self::CAPTCHA_SESSION_KEY);
         Session::delete(self::CAPTCHA_SESSION_KEY);
 
-        return is_array($captcha) && $captcha['expires'] > time() && is_string($answer)
-            && hash_equals($captcha['code'], strtoupper(trim($answer)));
+        $answer = is_string($answer) ? trim($answer) : '';
+        return is_array($captcha) && $captcha['expires'] > time()
+            && preg_match('/\A[0-9]{4}\z/', $answer) === 1 && hash_equals($captcha['code'], $answer);
     }
 }

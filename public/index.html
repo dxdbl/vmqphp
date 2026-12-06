@@ -119,8 +119,8 @@
     <input type="text" name="user" id="user" placeholder="账号" aria-label="账号" autocomplete="username" required>
     <input type="password" name="pass" id="pass" placeholder="密码" aria-label="密码" autocomplete="current-password" required>
     <div class="captcha-row">
-        <input type="text" name="captcha" id="captcha" placeholder="验证码" aria-label="验证码"
-               autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" required>
+        <input type="text" name="captcha" id="captcha" placeholder="4 位数字验证码" aria-label="4 位数字验证码"
+               autocomplete="off" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required>
         <button type="button" class="captcha-refresh" id="captchaRefresh" aria-label="刷新验证码" title="点击刷新验证码">
             <img id="captchaImage" alt="登录验证码" hidden>
             <span id="captchaRefreshLabel">加载验证码</span>
