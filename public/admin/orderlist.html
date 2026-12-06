@@ -62,8 +62,20 @@
             + ":" + (now.getSeconds()>9?now.getSeconds():"0"+now.getSeconds());
 
     }
+    function orderWebsite(url) {
+        if (typeof url !== 'string' || !url.trim()) {
+            return '';
+        }
+        try {
+            var address = new URL(url);
+            return address.protocol === 'http:' || address.protocol === 'https:' ? address.host : '';
+        } catch (error) {
+            return '';
+        }
+    }
+
     var myTable,table,form;
-    layui.use(['form','table','laydate'], function(){
+    layui.use(['form','table','laydate','util'], function(){
         table = layui.table;
         form = layui.form;
 
@@ -83,6 +95,11 @@
                     }
                 },
                 {field: 'pay_id', title: '商户编号',minWidth:180},
+                {field: 'return_url', title: '付款来源', minWidth: 160, templet: function(order) {
+                        var website = orderWebsite(order.return_url) || orderWebsite(order.notify_url);
+                        return website ? layui.util.escape(website) : '未记录';
+                    }
+                },
                 {field: 'order_id', title: '云端订单编号',minWidth:180},
                 {field: 'type', title: '支付方式',minWidth:100,templet: function(d){
                         if (d.type=="1"){
