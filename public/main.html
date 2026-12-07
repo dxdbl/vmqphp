@@ -74,7 +74,7 @@
 </div>
 
 <section class="daily-receipts" aria-labelledby="dailyReceiptsTitle">
-    <h2 id="dailyReceiptsTitle">近 30 天每日实收</h2>
+    <h2 id="dailyReceiptsTitle">近 7 天每日实收</h2>
     <p class="daily-receipts-note">按系统记录的收款日期统计，仅包含数据库中保留的记录。</p>
     <div class="daily-receipts-scroll" tabindex="0" role="region" aria-labelledby="dailyReceiptsTitle">
         <table class="layui-table" lay-even>
@@ -83,11 +83,13 @@
                     <th scope="col">日期</th>
                     <th scope="col">订单实收</th>
                     <th scope="col">无订单转账</th>
+                    <th scope="col">微信收款总额</th>
+                    <th scope="col">支付宝收款总额</th>
                     <th scope="col">实收合计</th>
                 </tr>
             </thead>
             <tbody id="dailyReceiptsRows">
-                <tr><td colspan="4" id="dailyReceiptsStatus" aria-live="polite">正在加载收款统计…</td></tr>
+                <tr><td colspan="6" id="dailyReceiptsStatus" aria-live="polite">正在加载收款统计…</td></tr>
             </tbody>
         </table>
     </div>
@@ -191,6 +193,8 @@
                 $("<td>").text(receipt.date),
                 $("<td>").text("¥" + receipt.orderAmount),
                 $("<td>").text("¥" + receipt.transferAmount),
+                $("<td>").text("¥" + receipt.wechatAmount),
+                $("<td>").text("¥" + receipt.alipayAmount),
                 $("<td>").text("¥" + receipt.total)
             )[0];
         });
