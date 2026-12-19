@@ -62,32 +62,6 @@
             + ":" + (now.getSeconds()>9?now.getSeconds():"0"+now.getSeconds());
 
     }
-    function orderWebsite(url) {
-        if (typeof url !== 'string' || !url.trim()) {
-            return '';
-        }
-        try {
-            var address = new URL(url);
-            return address.protocol === 'http:' || address.protocol === 'https:' ? address.host : '';
-        } catch (error) {
-            return '';
-        }
-    }
-
-    function epayMerchantName(encodedName) {
-        if (!encodedName) {
-            return '';
-        }
-        try {
-            var bytes = atob(encodedName.replace(/-/g, '+').replace(/_/g, '/'));
-            return new TextDecoder('utf-8', {fatal: true}).decode(Uint8Array.from(bytes, function(character) {
-                return character.charCodeAt(0);
-            })).trim();
-        } catch (error) {
-            return '';
-        }
-    }
-
     var myTable,table,form;
     layui.use(['form','table','laydate','util'], function(){
         table = layui.table;
@@ -109,14 +83,15 @@
                     }
                 },
                 {field: 'pay_id', title: '商户编号',minWidth:180},
-                {field: 'return_url', title: '付款来源', minWidth: 230, templet: function(order) {
-                        var merchant = typeof order.param === 'string' && /^epay_pid:([1-9][0-9]*)(?::([A-Za-z0-9_-]{1,171}))?$/.exec(order.param);
-                        if (!merchant) {
+                {field: 'epay_merchant_id', title: '付款来源', minWidth: 230, templet: function(order) {
+                        if (!order.epay_merchant_id) {
                             return 'null';
                         }
-                        var source = epayMerchantName(merchant[2]) || '易支付商户 ' + merchant[1];
-                        var website = orderWebsite(order.return_url) || orderWebsite(order.notify_url);
-                        return layui.util.escape(website ? source + ' · ' + website : source);
+                        var source = order.epay_merchant_id;
+                        if (order.epay_merchant_email) {
+                            source += ' · ' + order.epay_merchant_email;
+                        }
+                        return layui.util.escape(source);
                     }
                 },
                 {field: 'order_id', title: '云端订单编号',minWidth:180},

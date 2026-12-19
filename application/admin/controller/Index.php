@@ -6,6 +6,7 @@ use think\App;
 use think\Db;
 use think\facade\Session;
 use app\service\DailyReceipts;
+use app\service\EpayMerchant;
 use app\service\OrderNotification;
 use app\service\PublicHttp;
 use app\service\QrcodeServer;
@@ -248,14 +249,17 @@ class Index
 
         $count = $obj->count();
         $array = $obj->page($page,$size)->order("id","desc")->select();
+        $key = Db::name('setting')->where('vkey', 'key')->value('vvalue');
+        foreach ($array as $index => $order) {
+            $array[$index] = array_merge($order, EpayMerchant::source($order, $key));
+        }
 
-        //echo $obj->getLastSql();
         return json(array(
             "code"=>0,
             "msg"=>"获取成功",
             "data"=>$array,
             "count"=> $count
-        ));
+        ), 200, array('Cache-Control' => 'private, no-store'));
     }
     public function delOrder(){
         if (!Session::has("admin")){
