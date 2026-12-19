@@ -74,6 +74,20 @@
         }
     }
 
+    function epayMerchantName(encodedName) {
+        if (!encodedName) {
+            return '';
+        }
+        try {
+            var bytes = atob(encodedName.replace(/-/g, '+').replace(/_/g, '/'));
+            return new TextDecoder('utf-8', {fatal: true}).decode(Uint8Array.from(bytes, function(character) {
+                return character.charCodeAt(0);
+            })).trim();
+        } catch (error) {
+            return '';
+        }
+    }
+
     var myTable,table,form;
     layui.use(['form','table','laydate','util'], function(){
         table = layui.table;
@@ -95,9 +109,14 @@
                     }
                 },
                 {field: 'pay_id', title: '商户编号',minWidth:180},
-                {field: 'return_url', title: '付款来源', minWidth: 160, templet: function(order) {
+                {field: 'return_url', title: '付款来源', minWidth: 230, templet: function(order) {
+                        var merchant = typeof order.param === 'string' && /^epay_pid:[1-9][0-9]*:([A-Za-z0-9_-]{1,171})$/.exec(order.param);
+                        var name = merchant ? epayMerchantName(merchant[1]) : '';
+                        if (!name) {
+                            return 'null';
+                        }
                         var website = orderWebsite(order.return_url) || orderWebsite(order.notify_url);
-                        return website ? layui.util.escape(website) : '未记录';
+                        return layui.util.escape(website ? name + ' · ' + website : name);
                     }
                 },
                 {field: 'order_id', title: '云端订单编号',minWidth:180},
