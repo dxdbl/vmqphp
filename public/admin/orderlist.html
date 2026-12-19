@@ -110,13 +110,13 @@
                 },
                 {field: 'pay_id', title: '商户编号',minWidth:180},
                 {field: 'return_url', title: '付款来源', minWidth: 230, templet: function(order) {
-                        var merchant = typeof order.param === 'string' && /^epay_pid:[1-9][0-9]*:([A-Za-z0-9_-]{1,171})$/.exec(order.param);
-                        var name = merchant ? epayMerchantName(merchant[1]) : '';
-                        if (!name) {
+                        var merchant = typeof order.param === 'string' && /^epay_pid:([1-9][0-9]*)(?::([A-Za-z0-9_-]{1,171}))?$/.exec(order.param);
+                        if (!merchant) {
                             return 'null';
                         }
+                        var source = epayMerchantName(merchant[2]) || '易支付商户 ' + merchant[1];
                         var website = orderWebsite(order.return_url) || orderWebsite(order.notify_url);
-                        return layui.util.escape(website ? name + ' · ' + website : name);
+                        return layui.util.escape(website ? source + ' · ' + website : source);
                     }
                 },
                 {field: 'order_id', title: '云端订单编号',minWidth:180},

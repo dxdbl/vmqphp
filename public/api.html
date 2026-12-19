@@ -92,7 +92,7 @@
                         <tr>
                             <td>param</td>
                             <td>字符串</td>
-                            <td>【可选】传输参数，将会原样返回到异步和同步通知接口。易支付插件使用 <code>epay_pid:商户ID:收款方名称</code>，名称为 UTF-8 字符串的无填充 Base64url 编码。未设置名称时使用 <code>epay_pid:商户ID</code>。后台订单列表在缺少名称时显示 <code>null</code>。</td>
+                            <td>【可选】传输参数，将会原样返回到异步和同步通知接口。易支付插件使用 <code>epay_pid:商户ID:收款方名称</code>，名称为 UTF-8 字符串的无填充 Base64url 编码。未设置名称时使用 <code>epay_pid:商户ID</code>。后台订单列表优先显示名称，其次显示商户 ID，缺少商户信息时显示 <code>null</code>。</td>
                         </tr>
                         <tr>
                             <td>isHtml</td>
